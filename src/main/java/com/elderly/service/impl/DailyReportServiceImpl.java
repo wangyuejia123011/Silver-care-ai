@@ -102,9 +102,28 @@ public class DailyReportServiceImpl implements DailyReportService {
             summary = aiResult.trim();
         } catch (Exception e) {
             log.warn("AI日报生成失败: {}，使用兜底摘要", e.getMessage());
-            summary = String.format("今日健康记录%d条，高危%d人，反诈拦截%d条，工单%d个。%s",
-                    healthCount, highRiskCount, fraudCount, orderCount,
-                    topCaregiverName.isBlank() ? "" : "今日接单最多的护工是" + topCaregiverName + "。");
+            // 兜底同样不复述统计数字（页面上方已有），只写概况与重点
+            if (healthCount == 0 && highRiskCount == 0 && fraudCount == 0 && orderCount == 0) {
+                summary = "【今日概况】今日社区平安无事，一切正常。";
+            } else {
+                StringBuilder fb = new StringBuilder("【今日概况】今日社区服务平稳开展。");
+                if (fraudCount > 0) {
+                    fb.append("\n【重点关注】反诈系统拦截了").append(fraudCount)
+                      .append("起可疑风险，已通知家属留意。");
+                }
+                if (highRiskCount > 0) {
+                    fb.append("\n【重点关注】发现").append(highRiskCount)
+                      .append("条健康预警，已安排跟进。");
+                }
+                if (orderCount > 0) {
+                    fb.append("\n【重点关注】派出了").append(orderCount)
+                      .append("个服务工单，护工正在处理。");
+                }
+                if (!topCaregiverName.isBlank()) {
+                    fb.append("\n【护工播报】").append(topCaregiverName).append("今日接单最多。");
+                }
+                summary = fb.toString();
+            }
             errorHint = "AI摘要未生成（请检查 ai.aliyun.dashscope-api-key 是否配置正确）";
         }
 
