@@ -3,6 +3,7 @@ package com.elderly.controller;
 import com.elderly.agent.VoiceAgent;
 import com.elderly.common.R;
 import com.elderly.dto.ChatRequest;
+import com.elderly.util.ProfileExtractUtil;
 import jakarta.annotation.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -27,6 +28,9 @@ public class AiDispatchController {
     @Resource
     private VoiceAgent voiceAgent;
 
+    @Resource
+    private ProfileExtractUtil profileExtractUtil;
+
     /**
      * 语音识别（两步式链路第一步）：录音文件 → 方言识别(+低置信度清洗) → 文本
      * 小程序端uploadFile不支持流式响应，故ASR单独走同步接口，文本再走SSE调度。
@@ -41,6 +45,37 @@ public class AiDispatchController {
             return R.success("识别成功", voiceAgent.asrOnly(audioFile.getBytes(), dialect));
         } catch (Exception e) {
             return R.fail("语音识别失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * AI 极简建档：录音 → 方言ASR → 大模型抽取档案字段草稿。
+     * 只返回草稿、不写库；老人/家属在大字确认卡里核对后才能保存，防止识别错误污染档案。
+     */
+    @PostMapping("/profile/extract")
+    public R<Map<String, Object>> profileExtract(
+            @RequestParam("audioFile") MultipartFile audioFile,
+            @RequestParam(value = "dialect", defaultValue = "common") String dialect) {
+        if (audioFile == null || audioFile.isEmpty()) {
+            return R.fail(400, "录音文件为空");
+        }
+        try {
+            Map<String, Object> asr = voiceAgent.asrOnly(audioFile.getBytes(), dialect);
+            String text = asr == null ? "" : String.valueOf(asr.getOrDefault("text", ""));
+            if (text.isBlank()) {
+                return R.fail(400, "没听清，请再说一次");
+            }
+            Map<String, Object> draft = profileExtractUtil.extract(text);
+            Map<String, Object> data = new HashMap<>();
+            data.put("text", text);
+            data.put("draft", draft);
+            if (draft == null) {
+                // 识别到了话但没抽到字段：仍返回原文，前端可引导改手动填写
+                return R.success("已识别语音，但未能自动整理，请手动填写", data);
+            }
+            return R.success("已整理档案草稿，请核对", data);
+        } catch (Exception e) {
+            return R.fail("语音建档失败：" + e.getMessage());
         }
     }
 
