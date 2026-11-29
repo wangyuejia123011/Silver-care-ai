@@ -123,6 +123,7 @@ public class FamilyLoginController {
         Map<String, Object> data = new HashMap<>();
         if (bind != null) {
             data.put("bound", true);
+            data.put("bindId", bind.getId());
             data.put("openId", bind.getOpenId());
             data.put("name", bind.getName());
             data.put("elderlyName", bind.getElderlyName());

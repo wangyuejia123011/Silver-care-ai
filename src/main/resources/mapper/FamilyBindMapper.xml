@@ -21,6 +21,12 @@
         id, elderly_user_id, role, name, phone, open_id, caregiver_id, notify_enabled, create_time
     </sql>
 
+    <!-- 带老人档案的联表列：家属端必须拿到老人姓名/地址，否则首页会渲染成空括号 -->
+    <sql id="joinedCols">
+        b.id, b.elderly_user_id, b.role, b.name, b.phone, b.open_id, b.caregiver_id,
+        b.notify_enabled, b.create_time, u.name AS elderly_name, u.address AS elderly_address
+    </sql>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO family_bind (elderly_user_id, role, name, phone, open_id, caregiver_id, notify_enabled, create_time)
         VALUES (#{elderlyUserId}, #{role}, #{name}, #{phone}, #{openId}, #{caregiverId},
@@ -43,18 +49,22 @@
     </update>
 
     <select id="selectById" resultMap="bindMap">
-        SELECT <include refid="cols"/> FROM family_bind WHERE id = #{id}
+        SELECT <include refid="joinedCols"/>
+        FROM family_bind b LEFT JOIN elderly_user u ON u.id = b.elderly_user_id
+        WHERE b.id = #{id}
     </select>
 
     <select id="selectByElderlyUserId" resultMap="bindMap">
-        SELECT <include refid="cols"/> FROM family_bind
-        WHERE elderly_user_id = #{elderlyUserId} ORDER BY create_time DESC
+        SELECT <include refid="joinedCols"/>
+        FROM family_bind b LEFT JOIN elderly_user u ON u.id = b.elderly_user_id
+        WHERE b.elderly_user_id = #{elderlyUserId} ORDER BY b.create_time DESC
     </select>
 
     <select id="selectEnabledByElderlyUserId" resultMap="bindMap">
-        SELECT <include refid="cols"/> FROM family_bind
-        WHERE elderly_user_id = #{elderlyUserId} AND IFNULL(notify_enabled, 1) = 1
-        ORDER BY create_time DESC
+        SELECT <include refid="joinedCols"/>
+        FROM family_bind b LEFT JOIN elderly_user u ON u.id = b.elderly_user_id
+        WHERE b.elderly_user_id = #{elderlyUserId} AND IFNULL(b.notify_enabled, 1) = 1
+        ORDER BY b.create_time DESC
     </select>
 
     <select id="selectByOpenId" resultMap="bindMap">
