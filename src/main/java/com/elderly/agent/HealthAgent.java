@@ -202,7 +202,7 @@ public class HealthAgent {
                 warning += " 系统已通知家属和护工，马上会有人联系您！";
             } else {
                 // 冷却中不再重复派人，但要给老人明确交代，避免以为没成功而反复喊
-                warning += " 护工已经收到您的消息正在赶来，不用重复呼叫；如果情况紧急，可以直接按SOS。";
+                warning += " 护工已经收到您的消息正在赶来，不用重复呼叫；如需额外帮助，请点击下方语音按钮说明。";
                 log.info("高危工单冷却命中，跳过自动派单, userId={}, fingerprint={}", userId, fingerprint);
             }
 
@@ -528,14 +528,23 @@ public class HealthAgent {
         if (bloodSugar != null) sb.append("血糖").append(bloodSugar).append("，");
         if (heartRate != null) sb.append("心率每分钟").append(heartRate).append("次，");
         if (temperature != null) sb.append("体温").append(temperature).append("度，");
+        // 逐项标注：把每一项「正常 / 偏高 / 发烧」都写清楚，杜绝 AI 只挑一项说、漏报异常。
+        // 判定口径复用 HealthRiskEvaluator，和规则分级保持完全一致。
+        String annotations = HealthRiskEvaluator.buildMetricAnnotations(
+                buildTempRecord(systolic, diastolic, heartRate, bloodSugar, temperature, null));
+        if (!annotations.isEmpty()) {
+            sb.append("逐项情况：").append(annotations);
+        }
         // 结尾用一句人话描述严重程度，不出现 high/medium/low
         if ("high".equals(riskLevel)) {
-            sb.append("情况比较严重，需要尽快找人来看看。");
+            sb.append("总体情况比较严重，需要尽快找人来看看。");
         } else if ("medium".equals(riskLevel)) {
-            sb.append("有几项指标偏高，要多留意。");
+            sb.append("其中有指标不在正常范围，要重点留意上面标注为偏高的项。");
         } else {
             sb.append("各项指标大体正常。");
         }
+        // 明确指令：回答必须覆盖上面每一项，先说异常项，再带过正常项
+        sb.append("回答时必须把上面每一项都提到，先讲异常项（尤其发烧要提醒），正常项一句话带过，不要漏项。");
         return sb.toString();
     }
 
@@ -569,7 +578,7 @@ public class HealthAgent {
         summary.put("recordId", record.getId());
         summary.put("notified", notified);
         summary.put("message", !notified
-                ? "刚通知过家属和护工，他们会尽快联系您；情况紧急请按SOS"
+                ? "刚通知过家属和护工，他们会尽快联系您；如需额外帮助请点击下方语音按钮"
                 : ("high".equals(record.getRiskLevel())
                     ? "已通知绑定家属和护工"
                     : "指标异常，已通知绑定家属/护工"));
