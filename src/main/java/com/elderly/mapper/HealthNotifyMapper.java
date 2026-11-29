@@ -15,6 +15,8 @@ public interface HealthNotifyMapper {
 
     int markRead(@Param("id") Long id);
 
+    int deleteById(@Param("id") Long id);
+
     List<HealthNotify> selectByReceiverOpenId(@Param("openId") String openId);
 
     List<HealthNotify> selectByCaregiverId(@Param("caregiverId") Long caregiverId);

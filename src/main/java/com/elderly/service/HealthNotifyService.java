@@ -40,6 +40,9 @@ public interface HealthNotifyService {
     /** 标记通知为已读 */
     boolean markRead(Long id);
 
+    /** 按ID删除单条通知（家属按当前绑定范围清空时用） */
+    int deleteById(Long id);
+
     /** 统计家属未读通知数 */
     int countUnreadByOpenId(String openId);
 

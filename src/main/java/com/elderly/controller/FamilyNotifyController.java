@@ -3,6 +3,7 @@ package com.elderly.controller;
 import com.elderly.common.R;
 import com.elderly.entity.FamilyBind;
 import com.elderly.entity.HealthNotify;
+import com.elderly.mapper.FamilyBindMapper;
 import com.elderly.service.FamilyBindService;
 import com.elderly.service.HealthNotifyService;
 import jakarta.annotation.Resource;
@@ -26,6 +27,8 @@ public class FamilyNotifyController {
     private FamilyBindService familyBindService;
     @Resource
     private HealthNotifyService healthNotifyService;
+    @Resource
+    private FamilyBindMapper familyBindMapper;
 
     @GetMapping("/bind/list/{elderlyUserId}")
     public R<List<FamilyBind>> listBind(@PathVariable Long elderlyUserId) {
@@ -105,12 +108,39 @@ public class FamilyNotifyController {
         return R.fail(403, "密码不正确");
     }
 
+    /** 家属身份范围校验：带了 bindId 时只认当前这条绑定，防止借同一个 openId 看到别的老人 */
+    private boolean validScope(String openId, Long bindId, Long elderlyUserId) {
+        if (bindId == null) return true;
+        if (openId == null || openId.isBlank()) return false;
+        FamilyBind b = familyBindMapper.selectById(bindId);
+        if (b == null || !openId.equals(b.getOpenId()) || !"family".equals(b.getRole())) return false;
+        return elderlyUserId == null || elderlyUserId.equals(b.getElderlyUserId());
+    }
+
+    /** 只保留当前绑定老人的通知；老数据里 bind_id 为空的按老人ID兜底 */
+    private List<HealthNotify> scopeNotifies(String openId, Long bindId, Long elderlyUserId) {
+        List<HealthNotify> all = healthNotifyService.inboxByOpenId(openId);
+        if (all == null) return List.of();
+        if (bindId == null && elderlyUserId == null) return all;
+        final Long eid = elderlyUserId;
+        return all.stream()
+                .filter(n -> n != null && (bindId != null
+                        ? bindId.equals(n.getBindId())
+                            || (n.getBindId() == null && eid != null && eid.equals(n.getElderlyUserId()))
+                        : eid.equals(n.getElderlyUserId())))
+                .toList();
+    }
+
     @GetMapping("/notify/inbox")
     public R<List<HealthNotify>> inbox(@RequestParam(required = false) String openId,
                                        @RequestParam(required = false) Long caregiverId,
+                                       @RequestParam(required = false) Long bindId,
                                        @RequestParam(required = false) Long elderlyUserId) {
         if (openId != null && !openId.isBlank()) {
-            return R.success(healthNotifyService.inboxByOpenId(openId));
+            if (!validScope(openId, bindId, elderlyUserId)) {
+                return R.fail(403, "无权查看其他绑定老人的通知");
+            }
+            return R.success(scopeNotifies(openId, bindId, elderlyUserId));
         }
         if (caregiverId != null) {
             return R.success(healthNotifyService.inboxByCaregiverId(caregiverId));
@@ -128,16 +158,38 @@ public class FamilyNotifyController {
     }
 
     @GetMapping("/notify/{id}")
-    public R<HealthNotify> notifyDetail(@PathVariable Long id) {
+    public R<HealthNotify> notifyDetail(@PathVariable Long id,
+                                        @RequestParam(required = false) String openId,
+                                        @RequestParam(required = false) Long bindId) {
         HealthNotify notify = healthNotifyService.getById(id);
         if (notify == null) {
             return R.fail(404, "通知不存在");
+        }
+        if (openId != null && !openId.isBlank()) {
+            if (!validScope(openId, bindId, notify.getElderlyUserId())) {
+                return R.fail(403, "无权查看其他绑定老人的通知");
+            }
+            if (bindId != null && notify.getBindId() != null && !bindId.equals(notify.getBindId())) {
+                return R.fail(403, "无权查看其他绑定老人的通知");
+            }
         }
         return R.success(notify);
     }
 
     @PutMapping("/notify/read/{id}")
-    public R<Void> markRead(@PathVariable Long id) {
+    public R<Void> markRead(@PathVariable Long id,
+                            @RequestParam(required = false) String openId,
+                            @RequestParam(required = false) Long bindId) {
+        HealthNotify notify = healthNotifyService.getById(id);
+        if (notify == null) return R.fail(404, "通知不存在");
+        if (openId != null && !openId.isBlank()) {
+            if (!validScope(openId, bindId, notify.getElderlyUserId())) {
+                return R.fail(403, "无权操作其他绑定老人的通知");
+            }
+            if (bindId != null && notify.getBindId() != null && !bindId.equals(notify.getBindId())) {
+                return R.fail(403, "无权操作其他绑定老人的通知");
+            }
+        }
         healthNotifyService.markRead(id);
         return R.success("已读");
     }
@@ -146,10 +198,24 @@ public class FamilyNotifyController {
     @DeleteMapping("/notify/clear")
     public R<Map<String, Integer>> clear(@RequestParam(required = false) String openId,
                                          @RequestParam(required = false) Long caregiverId,
+                                         @RequestParam(required = false) Long bindId,
                                          @RequestParam(required = false) Long elderlyUserId) {
         boolean hasAny = (openId != null && !openId.isBlank()) || caregiverId != null || elderlyUserId != null;
         if (!hasAny) {
             return R.fail(400, "请传入 openId / caregiverId / elderlyUserId");
+        }
+        // 家属带 bindId 时只清当前绑定的通知，绝不连带清掉其他老人
+        if (openId != null && !openId.isBlank() && (bindId != null || elderlyUserId != null)) {
+            if (!validScope(openId, bindId, elderlyUserId)) {
+                return R.fail(403, "无权删除其他绑定老人的通知");
+            }
+            int scopedDeleted = 0;
+            for (HealthNotify n : scopeNotifies(openId, bindId, elderlyUserId)) {
+                scopedDeleted += healthNotifyService.deleteById(n.getId());
+            }
+            Map<String, Integer> scoped = new HashMap<>();
+            scoped.put("deleted", scopedDeleted);
+            return R.success("已删除 " + scopedDeleted + " 条记录", scoped);
         }
         int deleted = healthNotifyService.clearByScope(openId, caregiverId, elderlyUserId);
         Map<String, Integer> data = new HashMap<>();
@@ -160,11 +226,20 @@ public class FamilyNotifyController {
     @GetMapping("/notify/unread")
     public R<Map<String, Integer>> unread(@RequestParam(required = false) String openId,
                                           @RequestParam(required = false) Long caregiverId,
+                                          @RequestParam(required = false) Long bindId,
                                           @RequestParam(required = false) Long elderlyUserId) {
         Map<String, Integer> data = new HashMap<>();
         int count = 0;
         if (openId != null && !openId.isBlank()) {
-            count = healthNotifyService.countUnreadByOpenId(openId);
+            if (!validScope(openId, bindId, elderlyUserId)) {
+                return R.fail(403, "无权查看其他绑定老人的通知");
+            }
+            if (bindId != null || elderlyUserId != null) {
+                count = (int) scopeNotifies(openId, bindId, elderlyUserId).stream()
+                        .filter(n -> "unread".equals(n.getStatus())).count();
+            } else {
+                count = healthNotifyService.countUnreadByOpenId(openId);
+            }
         } else if (caregiverId != null) {
             count = healthNotifyService.countUnreadByCaregiverId(caregiverId);
         } else if (elderlyUserId != null) {

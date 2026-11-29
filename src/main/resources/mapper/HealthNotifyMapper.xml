@@ -43,6 +43,10 @@
         UPDATE health_notify SET status = 'read' WHERE id = #{id}
     </update>
 
+    <delete id="deleteById">
+        DELETE FROM health_notify WHERE id = #{id}
+    </delete>
+
     <select id="selectByReceiverOpenId" resultMap="notifyMap">
         SELECT <include refid="cols"/> FROM health_notify
         WHERE receiver_open_id = #{openId} ORDER BY create_time DESC

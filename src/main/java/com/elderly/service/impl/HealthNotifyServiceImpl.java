@@ -163,6 +163,11 @@ public class HealthNotifyServiceImpl implements HealthNotifyService {
     }
 
     @Override
+    public int deleteById(Long id) {
+        return healthNotifyMapper.deleteById(id);
+    }
+
+    @Override
     public int countUnreadByOpenId(String openId) {
         return healthNotifyMapper.countUnreadByOpenId(openId);
     }

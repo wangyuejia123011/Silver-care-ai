@@ -48,11 +48,33 @@ public class FamilyDashboardController {
      * 家属看板：返回该家属关注的老人列表，每项含健康快照 + 今日服药计划（含是否已打卡）。
      */
     @GetMapping("/dashboard")
-    public R<List<Map<String, Object>>> dashboard(@RequestParam String openId) {
+    public R<List<Map<String, Object>>> dashboard(@RequestParam String openId,
+                                                   @RequestParam(required = false) Long bindId,
+                                                   @RequestParam(required = false) Long elderlyUserId) {
         List<Map<String, Object>> result = new ArrayList<>();
         if (openId == null || openId.isBlank()) return R.success(result);
 
-        List<FamilyBind> binds = familyBindMapper.selectListByOpenId(openId);
+        // 家属只看到「当前这条绑定」对应的老人。
+        // 同一个 openId 历史遗留可能绑过多个老人：前端带 bindId 时后端强制按绑定记录定位，
+        // 客户端改 elderlyUserId 也越不过去；没带 bindId 时退回按老人ID校验的旧逻辑。
+        List<FamilyBind> binds;
+        if (bindId != null) {
+            FamilyBind only = familyBindMapper.selectById(bindId);
+            if (only == null || !openId.equals(only.getOpenId()) || !"family".equals(only.getRole())) {
+                return R.fail(403, "您没有该老人的查看权限");
+            }
+            binds = new ArrayList<>();
+            binds.add(only);
+        } else if (elderlyUserId != null) {
+            FamilyBind only = familyBindMapper.selectByOpenId(openId);
+            if (only == null || !elderlyUserId.equals(only.getElderlyUserId())) {
+                return R.fail(403, "您没有该老人的查看权限");
+            }
+            binds = new ArrayList<>();
+            binds.add(only);
+        } else {
+            binds = familyBindMapper.selectListByOpenId(openId);
+        }
         if (binds == null) return R.success(result);
 
         LocalDate today = LocalDate.now();
@@ -100,7 +122,7 @@ public class FamilyDashboardController {
     /** 家属代打卡：确认老人已服药 */
     @PostMapping("/medication/taken")
     public R<MedicationTakenLog> markTaken(@RequestBody ActionReq req) {
-        if (!checkBind(req.openId, req.elderlyUserId)) {
+        if (!checkBind(req.openId, req.elderlyUserId, req.bindId)) {
             return R.fail(403, "您没有该老人的操作权限");
         }
         LocalTime t = parseTime(req.doseTime);
@@ -113,7 +135,7 @@ public class FamilyDashboardController {
     /** 家属代录入健康数据（老人不方便说话时，家属帮忙填） */
     @PostMapping("/health/save")
     public R<HealthRecord> saveHealth(@RequestBody ActionReq req) {
-        if (!checkBind(req.openId, req.elderlyUserId)) {
+        if (!checkBind(req.openId, req.elderlyUserId, req.bindId)) {
             return R.fail(403, "您没有该老人的操作权限");
         }
         HealthRecord record = new HealthRecord();
@@ -133,10 +155,16 @@ public class FamilyDashboardController {
         }
     }
 
-    /** 校验：该 openId 是否是这个老人的家属 */
-    private boolean checkBind(String openId, Long elderlyUserId) {
+    /** 校验：该 openId 是否是这个老人的家属；带了 bindId 时只认当前这条绑定 */
+    private boolean checkBind(String openId, Long elderlyUserId, Long bindId) {
         if (openId == null || openId.isBlank() || elderlyUserId == null) return false;
         try {
+            if (bindId != null) {
+                FamilyBind b = familyBindMapper.selectById(bindId);
+                return b != null && openId.equals(b.getOpenId())
+                        && "family".equals(b.getRole())
+                        && elderlyUserId.equals(b.getElderlyUserId());
+            }
             List<FamilyBind> binds = familyBindMapper.selectListByOpenId(openId);
             if (binds == null) return false;
             for (FamilyBind b : binds) {
@@ -168,6 +196,8 @@ public class FamilyDashboardController {
     public static class ActionReq {
         /** 家属自己的微信 openId */
         public String openId;
+        /** 当前生效的绑定记录ID（family_bind.id），用于限定只能操作该绑定老人 */
+        public Long bindId;
         /** 被操作的老人ID */
         public Long elderlyUserId;
         /** 服药时间 HH:mm */
