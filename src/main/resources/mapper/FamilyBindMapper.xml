@@ -83,4 +83,14 @@
         WHERE b.caregiver_id = #{caregiverId}
         ORDER BY b.create_time DESC
     </select>
+
+    <!-- 密码哈希单独读写，绝不进 resultMap / cols，防止家属密码随绑定信息返回前端 -->
+    <select id="selectPasswordByOpenId" resultType="string">
+        SELECT password FROM family_bind WHERE open_id = #{openId} AND role = 'family' LIMIT 1
+    </select>
+
+    <update id="updatePasswordByOpenId">
+        UPDATE family_bind SET password = #{password}
+        WHERE open_id = #{openId} AND role = 'family'
+    </update>
 </mapper>

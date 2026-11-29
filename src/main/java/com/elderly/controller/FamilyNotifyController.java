@@ -69,6 +69,42 @@ public class FamilyNotifyController {
         return R.success(bind);
     }
 
+    // ============ 家属端入口密码验证 ============
+    // 老人端「我的」页的家属入口需输入密码才能进入家属身份。
+    // 密码按家属 openId 存在 family_bind.password，只回传"是否已设置"，绝不回传哈希。
+
+    /** 查询该家属是否已设置入口密码 */
+    @GetMapping("/bind/password/status")
+    public R<Map<String, Object>> passwordStatus(@RequestParam String openId) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("hasPassword", familyBindService.hasPassword(openId));
+        return R.success(data);
+    }
+
+    /** 首次设置 / 重置家属端入口密码 */
+    @PostMapping("/bind/password/set")
+    public R<Void> setPassword(@RequestBody Map<String, Object> body) {
+        String openId = body.get("openId") == null ? null : String.valueOf(body.get("openId"));
+        String password = body.get("password") == null ? null : String.valueOf(body.get("password"));
+        try {
+            familyBindService.setPassword(openId, password);
+            return R.success("密码设置成功");
+        } catch (IllegalArgumentException e) {
+            return R.fail(400, e.getMessage());
+        }
+    }
+
+    /** 校验家属端入口密码，通过才允许切换到家属身份 */
+    @PostMapping("/bind/password/verify")
+    public R<Void> verifyPassword(@RequestBody Map<String, Object> body) {
+        String openId = body.get("openId") == null ? null : String.valueOf(body.get("openId"));
+        String password = body.get("password") == null ? null : String.valueOf(body.get("password"));
+        if (familyBindService.verifyPassword(openId, password)) {
+            return R.success("验证通过");
+        }
+        return R.fail(403, "密码不正确");
+    }
+
     @GetMapping("/notify/inbox")
     public R<List<HealthNotify>> inbox(@RequestParam(required = false) String openId,
                                        @RequestParam(required = false) Long caregiverId,

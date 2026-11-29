@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS family_bind (
     open_id          VARCHAR(64)  COMMENT '家属小程序openid（护工可为空）',
     caregiver_id     BIGINT       COMMENT '护工ID（role=caregiver时）',
     notify_enabled   TINYINT      DEFAULT 1 COMMENT '是否接收通知：1-是 0-否',
+    password         VARCHAR(64)  COMMENT '家属端入口密码SHA-256哈希，护工为NULL',
     create_time      DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     INDEX idx_elderly (elderly_user_id),
     INDEX idx_open_id (open_id),

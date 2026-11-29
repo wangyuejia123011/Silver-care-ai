@@ -581,7 +581,7 @@ public class HealthAgent {
                 ? "刚通知过家属和护工，他们会尽快联系您；如需额外帮助请点击下方语音按钮"
                 : ("high".equals(record.getRiskLevel())
                     ? "已通知绑定家属和护工"
-                    : "指标异常，已通知绑定家属/护工"));
+                    : "指标异常，已通知绑定家属留意"));
         result.setHealthNotifyJson(JSON.toJSONString(summary));
     }
 

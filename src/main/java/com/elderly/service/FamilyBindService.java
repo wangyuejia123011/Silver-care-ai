@@ -31,4 +31,13 @@ public interface FamilyBindService {
 
     /** 根据ID查询 */
     FamilyBind getById(Long id);
+
+    /** 该家属 openId 是否已设置入口密码 */
+    boolean hasPassword(String openId);
+
+    /** 设置/重置家属端入口密码（明文由调用方传入，内部加盐哈希） */
+    void setPassword(String openId, String rawPassword);
+
+    /** 校验家属端入口密码 */
+    boolean verifyPassword(String openId, String rawPassword);
 }

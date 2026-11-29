@@ -30,4 +30,10 @@ public interface FamilyBindMapper {
 
     /** 注销老人时清理其全部绑定关系（家属/护工） */
     int deleteByElderlyUserId(@Param("elderlyUserId") Long elderlyUserId);
+
+    /** 单独读密码哈希（不进通用 resultMap，避免随绑定信息泄露到前端） */
+    String selectPasswordByOpenId(@Param("openId") String openId);
+
+    /** 设置/修改家属端密码哈希 */
+    int updatePasswordByOpenId(@Param("openId") String openId, @Param("password") String password);
 }
