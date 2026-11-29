@@ -23,6 +23,9 @@ public interface FamilyBindMapper {
 
     FamilyBind selectByOpenId(@Param("openId") String openId);
 
+    /** 按手机号查询家属绑定（手机号验证码登录用） */
+    FamilyBind selectByPhone(@Param("phone") String phone);
+
     /** 按家属 openId 查询其绑定的全部老人（家属看板用） */
     List<FamilyBind> selectListByOpenId(@Param("openId") String openId);
 

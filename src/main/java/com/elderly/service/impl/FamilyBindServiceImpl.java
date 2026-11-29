@@ -39,6 +39,11 @@ public class FamilyBindServiceImpl implements FamilyBindService {
     }
 
     @Override
+    public FamilyBind getByPhone(String phone) {
+        return familyBindMapper.selectByPhone(phone);
+    }
+
+    @Override
     public FamilyBind addBind(FamilyBind bind) {
         if (bind.getElderlyUserId() == null || bind.getRole() == null || bind.getName() == null) {
             throw new IllegalArgumentException("老人ID、角色和姓名不能为空");
