@@ -39,6 +39,12 @@ public class FamilyBindServiceImpl implements FamilyBindService {
     }
 
     @Override
+    public List<FamilyBind> listByOpenId(String openId) {
+        if (openId == null || openId.isBlank()) return List.of();
+        return familyBindMapper.selectListByOpenId(openId);
+    }
+
+    @Override
     public FamilyBind getByPhone(String phone) {
         return familyBindMapper.selectByPhone(phone);
     }

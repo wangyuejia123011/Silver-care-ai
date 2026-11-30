@@ -81,6 +81,15 @@ public class FamilyLoginController {
     }
 
     /**
+     * 0. 查当前微信已绑定的老人（家属再次进入时免输入邀请码）
+     */
+    @GetMapping("/my-binds")
+    public R<?> myBinds(@RequestParam String openId) {
+        if (openId == null || openId.isBlank()) return R.success(java.util.List.of());
+        return R.success(familyBindService.listByOpenId(openId));
+    }
+
+    /**
      * 1. 发送验证码（演示模式：直接返回 code）
      */
     @PostMapping("/sms/send")
@@ -162,7 +171,7 @@ public class FamilyLoginController {
     }
 
     /**
-     * 4. 家属用邀请码绑定手机号 + 自己的 openId，完成登录
+     * 4. 家属用老人给的邀请码绑定（手机号选填，方便后续回拨/找回，不阻断首次绑定）
      */
     @PostMapping("/invite/bind")
     public R<Map<String, Object>> bindByInvite(@RequestBody Map<String, Object> body) {
@@ -170,8 +179,12 @@ public class FamilyLoginController {
         String inviteCode = body.get("inviteCode") == null ? null : String.valueOf(body.get("inviteCode")).trim();
         String familyOpenId = body.get("familyOpenId") == null ? null : String.valueOf(body.get("familyOpenId")).trim();
         String name = body.get("name") == null ? null : String.valueOf(body.get("name")).trim();
-        if (phone == null || !phone.matches("\\d{11}")) {
-            return R.fail(400, "请输入正确的11位手机号");
+        if (phone != null && !phone.isBlank() && !phone.matches("\\d{11}")) {
+            return R.fail(400, "手机号请填写11位数字");
+        }
+        if (phone != null && phone.isBlank()) phone = null;
+        if (familyOpenId == null || familyOpenId.isBlank()) {
+            return R.fail(400, "缺少微信身份，请在微信中打开");
         }
         if (inviteCode == null || inviteCode.isBlank()) {
             return R.fail(400, "请输入老人给的邀请码");
@@ -180,10 +193,12 @@ public class FamilyLoginController {
         if (elderIdStr == null) {
             return R.fail(400, "邀请码无效或已过期，请让老人重新生成");
         }
-        // 手机号已被别的家属绑定
-        FamilyBind exists = familyBindService.getByPhone(phone);
-        if (exists != null) {
-            return R.fail(400, "该手机号已绑定其他家属，请直接验证码登录");
+        // 手机号已被别的家属绑定（没填手机号时跳过）
+        if (phone != null) {
+            FamilyBind exists = familyBindService.getByPhone(phone);
+            if (exists != null) {
+                return R.fail(400, "该手机号已绑定其他家属");
+            }
         }
         Long elderId;
         try {
@@ -208,7 +223,11 @@ public class FamilyLoginController {
 
         Map<String, Object> data = new HashMap<>();
         data.put("openId", familyOpenId);
+        data.put("bindId", bind.getId());
         data.put("name", bind.getName());
+        data.put("elderlyUserId", elderId);
+        ElderlyUser elder = elderlyUserMapper.selectById(elderId);
+        data.put("elderlyName", elder == null ? "" : elder.getName());
         return R.success("绑定成功", data);
     }
 }

@@ -20,6 +20,9 @@ public interface FamilyBindService {
     /** 按 openId 查询绑定关系（家属端登录） */
     FamilyBind getByOpenId(String openId);
 
+    /** 按 openId 查询全部绑定（一个家属绑定多位老人时用） */
+    List<FamilyBind> listByOpenId(String openId);
+
     /** 按手机号查询家属绑定（手机号验证码登录用） */
     FamilyBind getByPhone(String phone);
 
