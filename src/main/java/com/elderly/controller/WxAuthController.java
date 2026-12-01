@@ -34,4 +34,5 @@ public class WxAuthController {
         }
         return R.fail(400, (String) result.get("errMsg"));
     }
+
 }
