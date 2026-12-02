@@ -225,6 +225,14 @@ public class FamilyLifeController {
         return R.success(messageMapper.selectRecentByElder(user.getId(), Math.max(1, Math.min(limit, 50))));
     }
 
+    /** 老人未听留言数：铃铛角标用，按 openId 解析老人 */
+    @GetMapping("/elder/message/unread")
+    public R<Map<String, Object>> elderMessageUnread(@RequestParam String openId) {
+        ElderlyUser user = resolveElder(openId);
+        int count = user == null ? 0 : messageMapper.countUnreadByElder(user.getId());
+        return R.success("未听留言数", Map.of("count", count));
+    }
+
     /** 老人标记留言已读/已听 */
     @PostMapping("/elder/message/read")
     public R<Boolean> elderRead(@RequestBody ReadReq req) {
