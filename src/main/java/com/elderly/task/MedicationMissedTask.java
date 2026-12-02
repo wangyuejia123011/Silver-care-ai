@@ -33,9 +33,10 @@ import java.util.List;
  *
  * 规则：
  *   1) 到点后宽限 2 小时（老人可能忘看、或正在路上），超过才判定漏服；
- *   2) 同一天同一条药只通知一次（Redis 幂等键 + 进程内兜底）；
+ *   2) 同一天同一条药只通知一次（Redis 幂等键 + 进程内兜底，TTL 到当天结束）；
  *   3) 只处理今天，避免历史遗留计划天天报警；
- *   4) 通知文案用大白话，不出现"dose_time"这类字段名。
+ *   4) 通知文案用大白话，不出现"dose_time"这类字段名；
+ *   5) 超时时长按当前时间动态计算，不再写死"2个小时"。
  */
 @Component
 public class MedicationMissedTask {
@@ -93,11 +94,14 @@ public class MedicationMissedTask {
                     // 当天已打卡 → 没漏服
                     if (takenLogService.isTaken(r.getUserId(), r.getDoseTime(), drug, today)) continue;
 
-                    // 同一天同一条药只通知一次
+                    // 同一天同一条药只通知一次：幂等键 TTL 到当天结束，
+                    // 不能写 6 小时，否则 08:00 的药 10:00 发一次、16:00 后键过期又发一次。
                     String idemKey = "medmiss:" + r.getUserId() + ":" + today + ":" + r.getDoseTime() + ":" + drug;
-                    if (!cooldownUtil.tryAcquireKey(idemKey, Duration.ofHours(6))) continue;
+                    long secondsLeftToday = Duration.between(LocalDateTime.now(), today.plusDays(1).atStartOfDay()).getSeconds();
+                    Duration idemTtl = Duration.ofSeconds(Math.max(secondsLeftToday, 60L));
+                    if (!cooldownUtil.tryAcquireKey(idemKey, idemTtl)) continue;
 
-                    if (notifyFamily(r, today)) notified++;
+                    if (notifyFamily(r, today, now)) notified++;
                 } catch (Exception ex) {
                     // 单条失败不影响其它老人（例如打卡表还没建）
                     log.warn("漏服判定失败，跳过该条: {}", ex.getMessage());
@@ -116,7 +120,7 @@ public class MedicationMissedTask {
      * 通知该老人的家属/护工。
      * @return 是否至少通知到一个人
      */
-    private boolean notifyFamily(MedicationReminder r, LocalDate today) {
+    private boolean notifyFamily(MedicationReminder r, LocalDate today, LocalTime now) {
         List<FamilyBind> binds = familyBindMapper.selectEnabledByElderlyUserId(r.getUserId());
         if (binds == null || binds.isEmpty()) return false;
 
@@ -130,7 +134,13 @@ public class MedicationMissedTask {
         String timeText = r.getDoseTime().format(TIME_FMT);
 
         String title = "服药提醒 · " + name;
-        String content = name + " " + timeText + " 的" + drug + "到现在还没确认服用，已经过了2个小时，麻烦帮忙提醒她一下。";
+        // 超时时长按真实时间算：08:00 的药到 22:15 就是 14 小时，不能再写死"2个小时"
+        long overdueMinutes = Math.max(0L, Duration.between(r.getDoseTime(), now).toMinutes());
+        String overdueText = overdueMinutes >= 60
+                ? (overdueMinutes / 60) + "小时" + (overdueMinutes % 60 > 0 ? (overdueMinutes % 60) + "分钟" : "")
+                : overdueMinutes + "分钟";
+        String content = name + " " + timeText + " 的" + drug + "到现在还没确认服用，距离服药时间已过去"
+                + overdueText + "，麻烦帮忙提醒一下。";
 
         boolean sent = false;
         for (FamilyBind b : binds) {
