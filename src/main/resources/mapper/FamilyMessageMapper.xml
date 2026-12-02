@@ -49,4 +49,19 @@
         WHERE id = #{id} AND bind_id = #{bindId} AND elderly_user_id = #{elderlyUserId}
     </update>
 
+    <select id="countUnreadByElder" resultType="int">
+        SELECT COUNT(*) FROM family_message
+        WHERE elderly_user_id = #{elderlyUserId} AND read_status = 0
+    </select>
+
+    <update id="markAllReadByElder">
+        UPDATE family_message SET read_status = 1
+        WHERE elderly_user_id = #{elderlyUserId} AND read_status = 0
+    </update>
+
+    <update id="markOneRead">
+        UPDATE family_message SET read_status = 1
+        WHERE id = #{id} AND elderly_user_id = #{elderlyUserId}
+    </update>
+
 </mapper>

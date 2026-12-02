@@ -110,6 +110,44 @@ public class FamilyLifeController {
         return R.success(list);
     }
 
+    // ---------------- 通知中心（家人留言收件箱） ----------------
+
+    /**
+     * 通知中心列表：按老人ID返回家人留言（倒序）。
+     * 家属看板/老人首页的铃铛都走这里，展示的是「家属给这位老人留的言」，
+     * 不再展示健康预警。只按 elderlyUserId 取，家人之间可见。
+     */
+    @GetMapping("/message/inbox")
+    public R<List<FamilyMessage>> messageInbox(@RequestParam Long elderlyUserId,
+                                               @RequestParam(defaultValue = "50") int limit) {
+        if (elderlyUserId == null) return R.fail("缺少老人信息");
+        int lim = Math.max(1, Math.min(limit, 100));
+        return R.success(messageMapper.selectRecentByElder(elderlyUserId, lim));
+    }
+
+    /** 通知中心未读数：该老人未听的留言条数 */
+    @GetMapping("/message/unread")
+    public R<Map<String, Object>> messageUnread(@RequestParam Long elderlyUserId) {
+        int count = elderlyUserId == null ? 0 : messageMapper.countUnreadByElder(elderlyUserId);
+        return R.success("未读留言数", Map.of("count", count));
+    }
+
+    /** 通知中心：单条标为已听 */
+    @PostMapping("/message/read-one")
+    public R<Boolean> readOne(@RequestBody ReadReq req) {
+        if (req.id == null || req.elderlyUserId == null) return R.fail("参数不完整");
+        messageMapper.markOneRead(req.id, req.elderlyUserId);
+        return R.success(true);
+    }
+
+    /** 通知中心：全部标为已听 */
+    @PostMapping("/message/read-all")
+    public R<Boolean> readAll(@RequestParam Long elderlyUserId) {
+        if (elderlyUserId == null) return R.fail("缺少老人信息");
+        messageMapper.markAllReadByElder(elderlyUserId);
+        return R.success(true);
+    }
+
     // ---------------- 老人侧 ----------------
 
     /** 老人查看自己今日状态 */
@@ -313,5 +351,6 @@ public class FamilyLifeController {
         public String openId;
         public Long id;
         public Long bindId;
+        public Long elderlyUserId;
     }
 }

@@ -24,4 +24,13 @@ public interface FamilyMessageMapper {
     int markRead(@Param("id") Long id,
                  @Param("bindId") Long bindId,
                  @Param("elderlyUserId") Long elderlyUserId);
+
+    /** 通知中心：某个老人未听的留言数（read_status=0） */
+    int countUnreadByElder(@Param("elderlyUserId") Long elderlyUserId);
+
+    /** 通知中心：把某个老人的全部留言标为已听 */
+    int markAllReadByElder(@Param("elderlyUserId") Long elderlyUserId);
+
+    /** 通知中心：单条标为已听 */
+    int markOneRead(@Param("id") Long id, @Param("elderlyUserId") Long elderlyUserId);
 }
