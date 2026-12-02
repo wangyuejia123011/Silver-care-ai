@@ -1,6 +1,8 @@
 package com.elderly.service.impl;
 
+import com.elderly.entity.DailyLifeStatus;
 import com.elderly.entity.HealthRecord;
+import com.elderly.mapper.DailyLifeStatusMapper;
 import com.elderly.mapper.HealthRecordMapper;
 import com.elderly.service.HealthRecordService;
 import com.elderly.util.HealthRiskEvaluator;
@@ -9,6 +11,7 @@ import jakarta.annotation.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,6 +22,8 @@ public class HealthRecordServiceImpl implements HealthRecordService {
 
     @Resource
     private HealthRecordMapper healthRecordMapper;
+    @Resource
+    private DailyLifeStatusMapper dailyLifeStatusMapper;
     @Resource
     private LlmUtil llmUtil;
 
@@ -38,6 +43,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
         try {
             healthRecordMapper.insert(record);
+            autoJudgeHealth(record);
             log.info("健康记录已落库, userId={}, isAlert={}", record.getUserId(), record.getIsAlert());
             return record;
         } catch (Exception e) {
@@ -75,8 +81,44 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
 
         healthRecordMapper.insert(record);
+        autoJudgeHealth(record);
         log.info("健康记录已保存, userId={}, isAlert={}", record.getUserId(), isAlert);
         return record;
+    }
+
+    /**
+     * 健康自动判断：测量数据落库后，按统一风险等级更新当天健康状态（来源标记为 measure）。
+     * high→需就医，medium→不舒服，low→精神好。家属看板只读不填。
+     * upsert 只覆盖非空字段，不会清掉心情和步数。
+     */
+    private void autoJudgeHealth(HealthRecord record) {
+        if (record == null || record.getUserId() == null) return;
+        // 没有任何实测指标时不判定，避免把"没测量"误标成"精神好"
+        if (record.getSystolicPressure() == null && record.getDiastolicPressure() == null
+                && record.getHeartRate() == null && record.getBloodSugar() == null
+                && record.getTemperature() == null) {
+            return;
+        }
+        String level = record.getRiskLevel() != null
+                ? record.getRiskLevel() : HealthRiskEvaluator.evaluateRisk(record);
+        String health;
+        if ("high".equals(level)) {
+            health = "doctor";
+        } else if ("medium".equals(level)) {
+            health = "sick";
+        } else {
+            health = "good";
+        }
+        try {
+            DailyLifeStatus s = new DailyLifeStatus();
+            s.setUserId(record.getUserId());
+            s.setStatusDate(LocalDate.now());
+            s.setHealth(health);
+            s.setHealthSource("measure");
+            dailyLifeStatusMapper.upsert(s);
+        } catch (Exception e) {
+            log.warn("健康自动判断落库失败, userId={}: {}", record.getUserId(), e.getMessage());
+        }
     }
 
     @Override

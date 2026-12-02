@@ -2,6 +2,8 @@ package com.elderly.agent;
 
 import com.alibaba.fastjson2.JSON;
 import com.elderly.entity.ChatLog;
+import com.elderly.entity.DailyLifeStatus;
+import com.elderly.mapper.DailyLifeStatusMapper;
 import com.elderly.service.ChatLogService;
 import com.elderly.util.BaiduSpeechUtil;
 import com.elderly.util.CnNumberUtil;
@@ -15,6 +17,7 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +50,8 @@ public class VoiceAgent {
     private LlmUtil llmUtil;
     @Resource
     private ChatLogService chatLogService;
+    @Resource
+    private DailyLifeStatusMapper dailyLifeStatusMapper;
     @Resource
     private FraudKeywordUtil fraudKeywordUtil;
 
@@ -257,6 +262,8 @@ public class VoiceAgent {
             }
             tailEvents.add(sse("done", replyBuffer.toString()));
             saveChatLog(userId, chatType, input, replyBuffer.toString(), emotion, source);
+            // 心情自动判断：老人每说一句话，就从对话里更新当天心情，家属看板只读不填
+            autoJudgeMood(userId, input, emotion);
             return Flux.fromIterable(tailEvents);
         });
 
@@ -346,6 +353,38 @@ public class VoiceAgent {
     /** 文字生成完成后TTS音频（供语音播报） */
     public byte[] generateVoiceAudio(String fullText) {
         return speechUtil.tts(fullText);
+    }
+
+    /**
+     * 心情自动判断：根据老人和AI聊天内容更新当天心情（来源标记为 ai）。
+     * 规则优先用 Agent 已识别的情绪标签，兜底用正负向关键词，不额外调用大模型，避免拖慢对话。
+     * 心情与步数/健康写在同一条 daily_life_status 上，upsert 只覆盖非空字段，互不干扰。
+     */
+    private void autoJudgeMood(Long userId, String text, String emotion) {
+        if (userId == null || text == null || text.isBlank()) return;
+        String mood;
+        if (emotion != null && emotion.contains("低落")) {
+            mood = "down";
+        } else {
+            String t = text;
+            if (t.matches(".*(难过|伤心|难受|不开心|低落|没劲|孤独|想念|想哭|烦心|心里堵|不舒服|生病|疼|头晕|累).*")) {
+                mood = "down";
+            } else if (t.matches(".*(开心|高兴|很好|不错|舒服|精神好|愉快|满意|哈哈|挺好|孙子|孙女|团圆).*")) {
+                mood = "happy";
+            } else {
+                mood = "ok";
+            }
+        }
+        try {
+            DailyLifeStatus s = new DailyLifeStatus();
+            s.setUserId(userId);
+            s.setStatusDate(LocalDate.now());
+            s.setMood(mood);
+            s.setMoodSource("ai");
+            dailyLifeStatusMapper.upsert(s);
+        } catch (Exception e) {
+            log.warn("心情自动判断落库失败, userId={}: {}", userId, e.getMessage());
+        }
     }
 
     private void saveChatLog(Long userId, String chatType, String input, String reply,
