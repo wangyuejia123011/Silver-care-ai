@@ -1,12 +1,16 @@
 package com.elderly.controller;
 
 import com.elderly.common.R;
+import com.elderly.entity.DailyLifeStatus;
 import com.elderly.entity.ElderlyUser;
 import com.elderly.entity.FamilyBind;
+import com.elderly.entity.FamilyMessage;
 import com.elderly.entity.HealthRecord;
 import com.elderly.entity.MedicationReminder;
 import com.elderly.entity.MedicationTakenLog;
+import com.elderly.mapper.DailyLifeStatusMapper;
 import com.elderly.mapper.FamilyBindMapper;
+import com.elderly.mapper.FamilyMessageMapper;
 import com.elderly.service.HealthRecordService;
 import com.elderly.service.MedicationReminderService;
 import com.elderly.service.MedicationTakenLogService;
@@ -43,6 +47,10 @@ public class FamilyDashboardController {
     private MedicationReminderService medicationReminderService;
     @Resource
     private MedicationTakenLogService medicationTakenLogService;
+    @Resource
+    private DailyLifeStatusMapper dailyLifeStatusMapper;
+    @Resource
+    private FamilyMessageMapper familyMessageMapper;
 
     /**
      * 家属看板：返回该家属关注的老人列表，每项含健康快照 + 今日服药计划（含是否已打卡）。
@@ -114,6 +122,20 @@ public class FamilyDashboardController {
             } catch (Exception ignored) {
             }
             item.put("medications", meds);
+
+            // 今日生活状态（步数/心情/健康）与最新一条子女留言
+            try {
+                DailyLifeStatus life = dailyLifeStatusMapper.selectByUserIdAndDate(uid, today);
+                item.put("lifeStatus", life);
+            } catch (Exception ignored) {
+                item.put("lifeStatus", null);
+            }
+            try {
+                List<FamilyMessage> msgs = familyMessageMapper.selectRecent(b.getId(), uid, 1);
+                item.put("latestMessage", msgs == null || msgs.isEmpty() ? null : msgs.get(0));
+            } catch (Exception ignored) {
+                item.put("latestMessage", null);
+            }
             result.add(item);
         }
         return R.success(result);

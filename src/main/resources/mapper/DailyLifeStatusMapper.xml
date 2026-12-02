@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.elderly.mapper.DailyLifeStatusMapper">
+
+    <resultMap id="statusMap" type="com.elderly.entity.DailyLifeStatus">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="statusDate" column="status_date"/>
+        <result property="steps" column="steps"/>
+        <result property="stepsSource" column="steps_source"/>
+        <result property="mood" column="mood"/>
+        <result property="moodSource" column="mood_source"/>
+        <result property="health" column="health"/>
+        <result property="healthSource" column="health_source"/>
+        <result property="remark" column="remark"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, user_id, status_date, steps, steps_source, mood, mood_source,
+        health, health_source, remark, create_time, update_time
+    </sql>
+
+    <insert id="upsert">
+        INSERT INTO daily_life_status
+            (user_id, status_date, steps, steps_source, mood, mood_source,
+             health, health_source, remark, create_time, update_time)
+        VALUES
+            (#{userId}, #{statusDate}, #{steps}, #{stepsSource}, #{mood}, #{moodSource},
+             #{health}, #{healthSource}, #{remark}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            steps        = COALESCE(#{steps}, steps),
+            steps_source = IF(#{stepsSource} IS NULL OR #{stepsSource} = '', steps_source, #{stepsSource}),
+            mood         = IF(#{mood} IS NULL OR #{mood} = '', mood, #{mood}),
+            mood_source  = IF(#{moodSource} IS NULL OR #{moodSource} = '', mood_source, #{moodSource}),
+            health       = IF(#{health} IS NULL OR #{health} = '', health, #{health}),
+            health_source= IF(#{healthSource} IS NULL OR #{healthSource} = '', health_source, #{healthSource}),
+            remark       = IF(#{remark} IS NULL OR #{remark} = '', remark, #{remark}),
+            update_time  = NOW()
+    </insert>
+
+    <select id="selectByUserIdAndDate" resultMap="statusMap">
+        SELECT <include refid="cols"/> FROM daily_life_status
+        WHERE user_id = #{userId} AND status_date = #{statusDate}
+    </select>
+
+</mapper>

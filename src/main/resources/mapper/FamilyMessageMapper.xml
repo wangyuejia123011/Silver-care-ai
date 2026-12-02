@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.elderly.mapper.FamilyMessageMapper">
+
+    <resultMap id="messageMap" type="com.elderly.entity.FamilyMessage">
+        <id property="id" column="id"/>
+        <result property="bindId" column="bind_id"/>
+        <result property="elderlyUserId" column="elderly_user_id"/>
+        <result property="senderOpenId" column="sender_open_id"/>
+        <result property="senderName" column="sender_name"/>
+        <result property="content" column="content"/>
+        <result property="msgType" column="msg_type"/>
+        <result property="audioUrl" column="audio_url"/>
+        <result property="readStatus" column="read_status"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, bind_id, elderly_user_id, sender_open_id, sender_name, content,
+        msg_type, audio_url, read_status, create_time
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO family_message
+            (bind_id, elderly_user_id, sender_open_id, sender_name, content,
+             msg_type, audio_url, read_status, create_time)
+        VALUES
+            (#{bindId}, #{elderlyUserId}, #{senderOpenId}, #{senderName}, #{content},
+             #{msgType}, #{audioUrl}, 0, NOW())
+    </insert>
+
+    <select id="selectRecent" resultMap="messageMap">
+        SELECT <include refid="cols"/> FROM family_message
+        WHERE bind_id = #{bindId} AND elderly_user_id = #{elderlyUserId}
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRecentByElder" resultMap="messageMap">
+        SELECT <include refid="cols"/> FROM family_message
+        WHERE elderly_user_id = #{elderlyUserId}
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markRead">
+        UPDATE family_message SET read_status = 1
+        WHERE id = #{id} AND bind_id = #{bindId} AND elderly_user_id = #{elderlyUserId}
+    </update>
+
+</mapper>
